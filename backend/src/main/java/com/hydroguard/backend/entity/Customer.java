@@ -31,7 +31,7 @@ public class Customer extends BaseEntity {
     private String fullName;
 
     @Email(message = "Invalid email")
-    @Column(nullable = false, unique = true)
+    @Column(unique = true)
     private String email;
 
     @NotBlank(message = "Password is required")

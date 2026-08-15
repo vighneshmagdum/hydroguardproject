@@ -1,0 +1,191 @@
+package com.hydroguard.backend.service.impl;
+
+import com.hydroguard.backend.dto.request.DeviceRequest;
+import com.hydroguard.backend.dto.response.CustomerResponse;
+import com.hydroguard.backend.dto.response.DeviceResponse;
+import com.hydroguard.backend.entity.Customer;
+import com.hydroguard.backend.entity.Device;
+import com.hydroguard.backend.enums.DeviceStatus;
+import com.hydroguard.backend.exception.ResourceNotFoundException;
+import com.hydroguard.backend.repository.CustomerRepository;
+import com.hydroguard.backend.repository.DeviceRepository;
+import com.hydroguard.backend.security.CustomUserDetails;
+import com.hydroguard.backend.service.DeviceService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class DeviceServiceImpl implements DeviceService {
+
+    private final DeviceRepository deviceRepository;
+    private final CustomerRepository customerRepository;
+
+    @Override
+    public DeviceResponse createDevice(DeviceRequest request) {
+
+        CustomUserDetails userDetails = getAuthenticatedUser();
+
+        if (deviceRepository.existsByDeviceId(request.getDeviceId())) {
+            throw new IllegalArgumentException(
+                    "Device already exists with device ID: " + request.getDeviceId()
+            );
+        }
+
+        Customer customer = customerRepository.findById(userDetails.getId())
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Customer not found with ID: " + userDetails.getId()
+                        )
+                );
+
+        Device device = Device.builder()
+                .deviceId(request.getDeviceId())
+                .deviceName(request.getDeviceName())
+                .location(request.getLocation())
+                .status(DeviceStatus.OFFLINE)
+                .lastSeen(LocalDateTime.now())
+                .customer(customer)
+                .build();
+
+        Device savedDevice = deviceRepository.save(device);
+
+        return mapToResponse(savedDevice);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DeviceResponse> getMyDevices() {
+
+        CustomUserDetails userDetails = getAuthenticatedUser();
+
+        return deviceRepository.findByCustomerId(userDetails.getId())
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DeviceResponse getDeviceById(Long id) {
+
+        CustomUserDetails userDetails = getAuthenticatedUser();
+
+        Device device = deviceRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Device not found with ID: " + id
+                        )
+                );
+
+        validateOwnership(device, userDetails);
+
+        return mapToResponse(device);
+    }
+
+    @Override
+    public DeviceResponse updateDevice(Long id, DeviceRequest request) {
+
+        CustomUserDetails userDetails = getAuthenticatedUser();
+
+        Device device = deviceRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Device not found with ID: " + id
+                        )
+                );
+
+        validateOwnership(device, userDetails);
+
+        if (!device.getDeviceId().equals(request.getDeviceId())
+                && deviceRepository.existsByDeviceId(request.getDeviceId())) {
+
+            throw new IllegalArgumentException(
+                    "Device already exists with device ID: " + request.getDeviceId()
+            );
+        }
+
+        device.setDeviceId(request.getDeviceId());
+        device.setDeviceName(request.getDeviceName());
+        device.setLocation(request.getLocation());
+
+        Device updatedDevice = deviceRepository.save(device);
+
+        return mapToResponse(updatedDevice);
+    }
+
+    @Override
+    public void deleteDevice(Long id) {
+
+        CustomUserDetails userDetails = getAuthenticatedUser();
+
+        Device device = deviceRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Device not found with ID: " + id
+                        )
+                );
+
+        validateOwnership(device, userDetails);
+
+        deviceRepository.delete(device);
+    }
+
+    private CustomUserDetails getAuthenticatedUser() {
+
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null
+                || !(authentication.getPrincipal() instanceof CustomUserDetails userDetails)) {
+
+            throw new IllegalStateException("Authenticated customer not found");
+        }
+
+        return userDetails;
+    }
+
+    private void validateOwnership(
+            Device device,
+            CustomUserDetails userDetails
+    ) {
+
+        if (device.getCustomer() == null
+                || !device.getCustomer().getId().equals(userDetails.getId())) {
+
+            throw new ResourceNotFoundException(
+                    "Device not found with ID: " + device.getId()
+            );
+        }
+    }
+
+    private DeviceResponse mapToResponse(Device device) {
+
+        Customer customer = device.getCustomer();
+
+        CustomerResponse customerResponse = CustomerResponse.builder()
+                .id(customer.getId())
+                .name(customer.getFullName())
+                .phone(customer.getPhone())
+                .email(customer.getEmail())
+                .role(customer.getRole().name())
+                .build();
+
+        return DeviceResponse.builder()
+                .id(device.getId())
+                .deviceId(device.getDeviceId())
+                .deviceName(device.getDeviceName())
+                .location(device.getLocation())
+                .status(device.getStatus())
+                .lastSeen(device.getLastSeen())
+                .customer(customerResponse)
+                .build();
+    }
+}

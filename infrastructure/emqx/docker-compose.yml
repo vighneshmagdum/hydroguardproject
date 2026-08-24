@@ -1,0 +1,12 @@
+services:
+  emqx:
+    image: emqx/emqx:latest
+    container_name: hydroguard-emqx
+    restart: unless-stopped
+
+    ports:
+      - "1883:1883"
+      - "8083:8083"
+      - "8084:8084"
+      - "8883:8883"
+      - "18083:18083"

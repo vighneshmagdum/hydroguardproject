@@ -27,4 +27,6 @@ public class DeviceResponse {
     private LocalDateTime lastSeen;
 
     private CustomerResponse customer;
+
+    private FarmResponse farm;
 }

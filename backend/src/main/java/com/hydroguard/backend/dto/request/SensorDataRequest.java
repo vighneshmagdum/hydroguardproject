@@ -14,11 +14,18 @@ public class SensorDataRequest {
     private Long deviceId;
 
     @NotNull(message = "Soil moisture is required")
-    private Double soilMoisture;
+    private Double soilMoisturePercentage;
 
-    @NotNull(message = "Temperature is required")
-    private Double temperature;
+    @NotNull(message = "Pump state is required")
+    private Boolean pumpState;
 
-    @NotNull(message = "Humidity is required")
-    private Double humidity;
+    @NotNull(message = "Solenoid valve state is required")
+    private Boolean solenoidValveState;
+
+    @NotNull(message = "Water flow state is required")
+    private Boolean waterFlowInProgress;
+
+    private Integer wifiSignalStrength;
+
+    private Double memoryUsage;
 }

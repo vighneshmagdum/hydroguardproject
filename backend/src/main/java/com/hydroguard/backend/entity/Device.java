@@ -47,6 +47,12 @@ public class Device extends BaseEntity {
     @EqualsAndHashCode.Exclude
     private Customer customer;
 
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "farm_id", unique = true)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Farm farm;
+
     @OneToOne(
             mappedBy = "device",
             cascade = CascadeType.ALL,

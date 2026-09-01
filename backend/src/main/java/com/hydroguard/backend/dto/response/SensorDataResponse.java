@@ -15,11 +15,17 @@ public class SensorDataResponse {
 
     private Long id;
 
-    private Double soilMoisture;
+    private Double soilMoisturePercentage;
 
-    private Double temperature;
+    private Boolean pumpState;
 
-    private Double humidity;
+    private Boolean solenoidValveState;
+
+    private Boolean waterFlowInProgress;
+
+    private Integer wifiSignalStrength;
+
+    private Double memoryUsage;
 
     private LocalDateTime timestamp;
 

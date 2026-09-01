@@ -16,6 +16,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.hydroguard.backend.dto.response.FarmResponse;
+import com.hydroguard.backend.entity.Farm;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -178,6 +180,22 @@ public class DeviceServiceImpl implements DeviceService {
                 .role(customer.getRole().name())
                 .build();
 
+        FarmResponse farmResponse = null;
+
+        if (device.getFarm() != null) {
+            Farm farm = device.getFarm();
+
+            farmResponse = FarmResponse.builder()
+                    .id(farm.getId())
+                    .name(farm.getName())
+                    .location(farm.getLocation())
+                    .cropType(farm.getCropType())
+                    .soilType(farm.getSoilType())
+                    .area(farm.getArea())
+                    .deviceId(device.getId())
+                    .build();
+        }
+
         return DeviceResponse.builder()
                 .id(device.getId())
                 .deviceId(device.getDeviceId())
@@ -186,6 +204,7 @@ public class DeviceServiceImpl implements DeviceService {
                 .status(device.getStatus())
                 .lastSeen(device.getLastSeen())
                 .customer(customerResponse)
+                .farm(farmResponse)
                 .build();
     }
 }

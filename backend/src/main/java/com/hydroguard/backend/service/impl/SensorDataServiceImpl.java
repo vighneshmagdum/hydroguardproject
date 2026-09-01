@@ -29,21 +29,47 @@ public class SensorDataServiceImpl implements SensorDataService {
     private final DeviceRepository deviceRepository;
 
     @Override
-    public SensorDataResponse createSensorData(SensorDataRequest request) {
+    public SensorDataResponse createSensorData(
+            SensorDataRequest request) {
 
-        CustomUserDetails userDetails = getAuthenticatedUser();
+        CustomUserDetails userDetails =
+                getAuthenticatedUser();
 
-        Device device = getOwnedDevice(request.getDeviceId(), userDetails);
+        Device device =
+                getOwnedDevice(
+                        request.getDeviceId(),
+                        userDetails
+                );
 
-        SensorData sensorData = SensorData.builder()
-                .soilMoisture(request.getSoilMoisture())
-                .temperature(request.getTemperature())
-                .humidity(request.getHumidity())
-                .timestamp(LocalDateTime.now())
-                .device(device)
-                .build();
+        SensorData sensorData =
+                SensorData.builder()
+                        .soilMoisturePercentage(
+                                request.getSoilMoisturePercentage()
+                        )
+                        .pumpState(request.getPumpState())
+                        .solenoidValveState(
+                                request.getSolenoidValveState()
+                        )
+                        .waterFlowInProgress(
+                                request.getWaterFlowInProgress()
+                        )
+                        .wifiSignalStrength(
+                                request.getWifiSignalStrength()
+                        )
+                        .memoryUsage(
+                                request.getMemoryUsage()
+                        )
+                        .timestamp(LocalDateTime.now())
+                        .device(device)
+                        .build();
 
-        SensorData savedSensorData = sensorDataRepository.save(sensorData);
+        SensorData savedSensorData =
+                sensorDataRepository.save(sensorData);
+
+        /*
+         * Receiving valid telemetry means the device is alive.
+         */
+        device.setLastSeen(LocalDateTime.now());
 
         return mapToResponse(savedSensorData);
     }
@@ -52,13 +78,17 @@ public class SensorDataServiceImpl implements SensorDataService {
     @Transactional(readOnly = true)
     public List<SensorDataResponse> getMySensorData() {
 
-        CustomUserDetails userDetails = getAuthenticatedUser();
+        CustomUserDetails userDetails =
+                getAuthenticatedUser();
 
-        return deviceRepository.findByCustomerId(userDetails.getId())
+        return deviceRepository
+                .findByCustomerId(userDetails.getId())
                 .stream()
                 .flatMap(device ->
                         sensorDataRepository
-                                .findByDeviceIdOrderByTimestampDesc(device.getId())
+                                .findByDeviceIdOrderByTimestampDesc(
+                                        device.getId()
+                                )
                                 .stream()
                 )
                 .map(this::mapToResponse)
@@ -67,14 +97,19 @@ public class SensorDataServiceImpl implements SensorDataService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<SensorDataResponse> getSensorDataByDeviceId(Long deviceId) {
+    public List<SensorDataResponse> getSensorDataByDeviceId(
+            Long deviceId) {
 
-        CustomUserDetails userDetails = getAuthenticatedUser();
+        CustomUserDetails userDetails =
+                getAuthenticatedUser();
 
-        Device device = getOwnedDevice(deviceId, userDetails);
+        Device device =
+                getOwnedDevice(deviceId, userDetails);
 
         return sensorDataRepository
-                .findByDeviceIdOrderByTimestampDesc(device.getId())
+                .findByDeviceIdOrderByTimestampDesc(
+                        device.getId()
+                )
                 .stream()
                 .map(this::mapToResponse)
                 .toList();
@@ -84,14 +119,17 @@ public class SensorDataServiceImpl implements SensorDataService {
     @Transactional(readOnly = true)
     public SensorDataResponse getSensorDataById(Long id) {
 
-        CustomUserDetails userDetails = getAuthenticatedUser();
+        CustomUserDetails userDetails =
+                getAuthenticatedUser();
 
-        SensorData sensorData = sensorDataRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Sensor data not found with ID: " + id
-                        )
-                );
+        SensorData sensorData =
+                sensorDataRepository.findById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Sensor data not found with ID: "
+                                                + id
+                                )
+                        );
 
         if (sensorData.getDevice() == null
                 || sensorData.getDevice().getCustomer() == null
@@ -110,15 +148,16 @@ public class SensorDataServiceImpl implements SensorDataService {
 
     private Device getOwnedDevice(
             Long deviceId,
-            CustomUserDetails userDetails
-    ) {
+            CustomUserDetails userDetails) {
 
-        Device device = deviceRepository.findById(deviceId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Device not found with ID: " + deviceId
-                        )
-                );
+        Device device =
+                deviceRepository.findById(deviceId)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Device not found with ID: "
+                                                + deviceId
+                                )
+                        );
 
         if (device.getCustomer() == null
                 || !device.getCustomer()
@@ -136,7 +175,9 @@ public class SensorDataServiceImpl implements SensorDataService {
     private CustomUserDetails getAuthenticatedUser() {
 
         Authentication authentication =
-                SecurityContextHolder.getContext().getAuthentication();
+                SecurityContextHolder
+                        .getContext()
+                        .getAuthentication();
 
         if (authentication == null
                 || !(authentication.getPrincipal()
@@ -150,17 +191,32 @@ public class SensorDataServiceImpl implements SensorDataService {
         return userDetails;
     }
 
-    private SensorDataResponse mapToResponse(SensorData sensorData) {
+    private SensorDataResponse mapToResponse(
+            SensorData sensorData) {
 
-        Device device = sensorData.getDevice();
+        Device device =
+                sensorData.getDevice();
 
         CustomerResponse customerResponse =
                 CustomerResponse.builder()
                         .id(device.getCustomer().getId())
-                        .name(device.getCustomer().getFullName())
-                        .phone(device.getCustomer().getPhone())
-                        .email(device.getCustomer().getEmail())
-                        .role(device.getCustomer().getRole().name())
+                        .name(
+                                device.getCustomer()
+                                        .getFullName()
+                        )
+                        .phone(
+                                device.getCustomer()
+                                        .getPhone()
+                        )
+                        .email(
+                                device.getCustomer()
+                                        .getEmail()
+                        )
+                        .role(
+                                device.getCustomer()
+                                        .getRole()
+                                        .name()
+                        )
                         .build();
 
         DeviceResponse deviceResponse =
@@ -176,9 +232,22 @@ public class SensorDataServiceImpl implements SensorDataService {
 
         return SensorDataResponse.builder()
                 .id(sensorData.getId())
-                .soilMoisture(sensorData.getSoilMoisture())
-                .temperature(sensorData.getTemperature())
-                .humidity(sensorData.getHumidity())
+                .soilMoisturePercentage(
+                        sensorData.getSoilMoisturePercentage()
+                )
+                .pumpState(sensorData.getPumpState())
+                .solenoidValveState(
+                        sensorData.getSolenoidValveState()
+                )
+                .waterFlowInProgress(
+                        sensorData.getWaterFlowInProgress()
+                )
+                .wifiSignalStrength(
+                        sensorData.getWifiSignalStrength()
+                )
+                .memoryUsage(
+                        sensorData.getMemoryUsage()
+                )
                 .timestamp(sensorData.getTimestamp())
                 .device(deviceResponse)
                 .build();

@@ -20,15 +20,43 @@ public class SensorData extends BaseEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private Double soilMoisture;
+    /*
+     * Soil moisture reported directly by the HydroGuard device.
+     */
+    private Double soilMoisturePercentage;
 
-    private Double temperature;
+    /*
+     * Pump operating state reported by the device.
+     */
+    private Boolean pumpState;
 
-    private Double humidity;
+    /*
+     * Solenoid valve operating state reported by the device.
+     */
+    private Boolean solenoidValveState;
+
+    /*
+     * Indicates whether water flow is currently detected.
+     */
+    private Boolean waterFlowInProgress;
+
+    /*
+     * Device Wi-Fi signal strength.
+     */
+    private Integer wifiSignalStrength;
+
+    /*
+     * ESP8266 memory usage.
+     */
+    private Double memoryUsage;
 
     @Builder.Default
+    @Column(nullable = false)
     private LocalDateTime timestamp = LocalDateTime.now();
 
+    /*
+     * Every telemetry record belongs to one physical device.
+     */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "device_id", nullable = false)
     @ToString.Exclude

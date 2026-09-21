@@ -3,6 +3,7 @@ package com.hydroguard.backend.service.impl;
 import com.hydroguard.backend.dto.request.SensorDataRequest;
 import com.hydroguard.backend.dto.response.CustomerResponse;
 import com.hydroguard.backend.dto.response.DeviceResponse;
+import com.hydroguard.backend.dto.response.FarmResponse;
 import com.hydroguard.backend.dto.response.SensorDataResponse;
 import com.hydroguard.backend.entity.Device;
 import com.hydroguard.backend.entity.SensorData;
@@ -223,11 +224,25 @@ public class SensorDataServiceImpl implements SensorDataService {
                 DeviceResponse.builder()
                         .id(device.getId())
                         .deviceId(device.getDeviceId())
+                        .deviceUniqueIdentifier(device.getDeviceUniqueIdentifier())
                         .deviceName(device.getDeviceName())
                         .location(device.getLocation())
                         .status(device.getStatus())
                         .lastSeen(device.getLastSeen())
                         .customer(customerResponse)
+                        .farm(
+                                device.getFarm() != null
+                                        ? FarmResponse.builder()
+                                        .id(device.getFarm().getId())
+                                        .name(device.getFarm().getName())
+                                        .location(device.getFarm().getLocation())
+                                        .cropType(device.getFarm().getCropType())
+                                        .soilType(device.getFarm().getSoilType())
+                                        .area(device.getFarm().getArea())
+                                        .deviceId(device.getId())
+                                        .build()
+                                        : null
+                        )
                         .build();
 
         return SensorDataResponse.builder()

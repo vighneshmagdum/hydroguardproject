@@ -18,6 +18,8 @@ public class DeviceResponse {
 
     private String deviceId;
 
+    private String deviceUniqueIdentifier;
+
     private String deviceName;
 
     private String location;

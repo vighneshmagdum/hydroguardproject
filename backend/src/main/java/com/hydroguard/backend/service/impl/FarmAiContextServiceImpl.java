@@ -15,6 +15,8 @@ import com.hydroguard.backend.service.FarmAiContextService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.hydroguard.backend.entity.IrrigationSchedule;
+import com.hydroguard.backend.repository.IrrigationScheduleRepository;
 
 import java.util.List;
 
@@ -27,6 +29,7 @@ public class FarmAiContextServiceImpl implements FarmAiContextService {
     private final SensorDataRepository sensorDataRepository;
     private final WeatherDataRepository weatherDataRepository;
     private final IrrigationSessionRepository irrigationSessionRepository;
+    private final IrrigationScheduleRepository irrigationScheduleRepository;
 
     @Override
     public FarmAiContext buildContext(Long farmId) {
@@ -62,6 +65,9 @@ public class FarmAiContextServiceImpl implements FarmAiContextService {
                         .stream()
                         .limit(10)
                         .toList();
+        List<IrrigationSchedule> irrigationSchedules =
+                irrigationScheduleRepository
+                        .findByFarmIdAndEnabledTrue(farmId);
 
         return FarmAiContext.builder()
                 .farmId(farm.getId())
@@ -76,6 +82,11 @@ public class FarmAiContextServiceImpl implements FarmAiContextService {
                 .recentIrrigationSessions(
                         irrigationSessions.stream()
                                 .map(this::buildIrrigationContext)
+                                .toList()
+                )
+                .irrigationSchedules(
+                        irrigationSchedules.stream()
+                                .map(this::buildScheduleContext)
                                 .toList()
                 )
                 .build();
@@ -155,6 +166,20 @@ public class FarmAiContextServiceImpl implements FarmAiContextService {
                         session.getWaterUsedMillilitres()
                 )
                 .completed(session.getCompleted())
+                .build();
+    }
+    private FarmAiContext.ScheduleContext buildScheduleContext(
+            IrrigationSchedule schedule
+    ) {
+
+        return FarmAiContext.ScheduleContext.builder()
+                .startTime(schedule.getStartTime())
+                .durationMinutes(schedule.getDurationMinutes())
+                .scheduleType(schedule.getScheduleType())
+                .scheduledDate(schedule.getScheduledDate())
+                .daysOfWeek(schedule.getDaysOfWeek())
+                .enabled(schedule.getEnabled())
+                .currentlyRunning(schedule.getCurrentlyRunning())
                 .build();
     }
 }

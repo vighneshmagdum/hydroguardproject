@@ -12,6 +12,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.hydroguard.backend.entity.Pump;
+import com.hydroguard.backend.enums.PumpStatus;
+import com.hydroguard.backend.repository.PumpRepository;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import com.hydroguard.backend.dto.websocket.SensorDataWebSocketResponse;
 
 import java.time.LocalDateTime;
 
@@ -25,6 +30,8 @@ public class DeviceTelemetryServiceImpl
     private final ObjectMapper objectMapper;
     private final DeviceRepository deviceRepository;
     private final SensorDataRepository sensorDataRepository;
+    private final PumpRepository pumpRepository;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Override
     public void processTelemetry(
@@ -43,10 +50,10 @@ public class DeviceTelemetryServiceImpl
                     extractDeviceId(topic);
 
             Device device =
-                    deviceRepository.findByDeviceId(deviceId)
+                    deviceRepository.findByDeviceUniqueIdentifier(deviceId)
                             .orElseThrow(() ->
                                     new ResourceNotFoundException(
-                                            "Device not found with device ID: "
+                                            "Device not found with device unique identifier: "
                                                     + deviceId
                                     )
                             );
@@ -89,8 +96,53 @@ public class DeviceTelemetryServiceImpl
 
             sensorDataRepository.save(sensorData);
 
+            Pump pump = device.getPump();
+
+            if (pump != null) {
+                pump.setStatus(
+                        Boolean.TRUE.equals(sensorData.getPumpState())
+                                ? PumpStatus.ON
+                                : PumpStatus.OFF
+                );
+                pump.setLastUpdated(LocalDateTime.now());
+
+                pumpRepository.save(pump);
+            }
+
             device.setLastSeen(LocalDateTime.now());
 
+            SensorDataWebSocketResponse webSocketResponse =
+                    SensorDataWebSocketResponse.builder()
+                            .deviceId(device.getId())
+                            .soilMoisturePercentage(
+                                    sensorData.getSoilMoisturePercentage()
+                            )
+                            .pumpState(
+                                    sensorData.getPumpState()
+                            )
+                            .solenoidValveState(
+                                    sensorData.getSolenoidValveState()
+                            )
+                            .waterFlowInProgress(
+                                    sensorData.getWaterFlowInProgress()
+                            )
+                            .wifiSignalStrength(
+                                    sensorData.getWifiSignalStrength()
+                            )
+                            .memoryUsage(
+                                    sensorData.getMemoryUsage()
+                            )
+                            .timestamp(
+                                    sensorData.getTimestamp()
+                            )
+                            .build();
+
+           
+
+            messagingTemplate.convertAndSend(
+                    "/topic/devices/" + device.getId() + "/telemetry",
+                    webSocketResponse
+            );
             log.info(
                     "Device telemetry processed | deviceId={} | topic={}",
                     deviceId,
@@ -115,10 +167,10 @@ public class DeviceTelemetryServiceImpl
         /*
          * Expected:
          *
-         * hydroguard/{deviceId}/device/operating_parameters
+         * hydroguard/{deviceUniqueIdentifier}/device/operating_parameters
          *
          * index 0 = hydroguard
-         * index 1 = device ID
+         * index 1 = device unique identifier
          * index 2 = device
          * index 3 = operating_parameters
          */

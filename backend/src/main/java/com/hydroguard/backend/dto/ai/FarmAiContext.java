@@ -5,8 +5,11 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
+import com.hydroguard.backend.enums.ScheduleType;
 
 @Data
 @Builder
@@ -25,6 +28,7 @@ public class FarmAiContext {
     private WeatherContext weather;
     private TelemetryContext telemetry;
     private List<IrrigationContext> recentIrrigationSessions;
+    private List<ScheduleContext> irrigationSchedules;
 
     @Data
     @Builder
@@ -74,4 +78,18 @@ public class FarmAiContext {
         private Double waterUsedMillilitres;
         private Boolean completed;
     }
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ScheduleContext {
+        private LocalTime startTime;
+        private Integer durationMinutes;
+        private ScheduleType scheduleType;
+        private LocalDate scheduledDate;
+        private String daysOfWeek;
+        private Boolean enabled;
+        private Boolean currentlyRunning;
+    }
+
 }

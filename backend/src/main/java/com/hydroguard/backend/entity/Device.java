@@ -28,6 +28,9 @@ public class Device extends BaseEntity {
     @Column(nullable = false, unique = true)
     private String deviceId;
 
+    @Column(unique = true, length = 36)
+    private String deviceUniqueIdentifier;
+
     @NotBlank(message = "Device name is required")
     @Column(nullable = false)
     private String deviceName;

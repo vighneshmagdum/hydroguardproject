@@ -18,6 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.hydroguard.backend.dto.response.FarmResponse;
 import com.hydroguard.backend.entity.Farm;
+import com.hydroguard.backend.dto.request.DeviceUniqueIdentifierRequest;
+import com.hydroguard.backend.service.MqttService;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -29,6 +31,7 @@ public class DeviceServiceImpl implements DeviceService {
 
     private final DeviceRepository deviceRepository;
     private final CustomerRepository customerRepository;
+    private final MqttService mqttService;
 
     @Override
     public DeviceResponse createDevice(DeviceRequest request) {
@@ -124,6 +127,107 @@ public class DeviceServiceImpl implements DeviceService {
     }
 
     @Override
+    public DeviceResponse assignDeviceUniqueIdentifier(
+            Long id,
+            DeviceUniqueIdentifierRequest request
+    ) {
+
+        CustomUserDetails userDetails = getAuthenticatedUser();
+
+        Device device = deviceRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Device not found with ID: " + id
+                        )
+                );
+
+        validateOwnership(device, userDetails);
+
+        if (deviceRepository.existsByDeviceUniqueIdentifier(
+                request.getDeviceUniqueIdentifier())) {
+
+            throw new IllegalArgumentException(
+                    "Device unique identifier is already assigned"
+            );
+        }
+
+        device.setDeviceUniqueIdentifier(
+                request.getDeviceUniqueIdentifier()
+        );
+
+        Device updatedDevice = deviceRepository.save(device);
+
+        return mapToResponse(updatedDevice);
+    }
+    @Override
+    public void turnPumpOn(Long deviceId) {
+
+        CustomUserDetails userDetails = getAuthenticatedUser();
+
+        Device device = deviceRepository.findById(deviceId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Device not found with ID: " + deviceId
+                        )
+                );
+
+        validateOwnership(device, userDetails);
+
+        String deviceUniqueIdentifier = device.getDeviceUniqueIdentifier();
+
+        if (deviceUniqueIdentifier == null
+                || deviceUniqueIdentifier.isBlank()) {
+            throw new IllegalStateException(
+                    "Device does not have a unique identifier"
+            );
+        }
+
+        String topic =
+                "hydroguard/"
+                        + deviceUniqueIdentifier
+                        + "/server/watering_mode";
+
+        String payload = "{\"watering\":\"on\"}";
+
+        mqttService.publish(topic, payload);
+    }
+
+    @Override
+    public void turnPumpOff(Long deviceId) {
+
+        CustomUserDetails userDetails = getAuthenticatedUser();
+
+        Device device = deviceRepository.findById(deviceId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Device not found with ID: " + deviceId
+                        )
+                );
+
+        validateOwnership(device, userDetails);
+
+        String deviceUniqueIdentifier = device.getDeviceUniqueIdentifier();
+
+        if (deviceUniqueIdentifier == null
+                || deviceUniqueIdentifier.isBlank()) {
+            throw new IllegalStateException(
+                    "Device does not have a unique identifier"
+            );
+        }
+
+        String topic =
+                "hydroguard/"
+                        + deviceUniqueIdentifier
+                        + "/server/watering_mode";
+
+        String payload = "{\"watering\":\"off\"}";
+
+        mqttService.publish(topic, payload);
+    }
+
+
+
+    @Override
     public void deleteDevice(Long id) {
 
         CustomUserDetails userDetails = getAuthenticatedUser();
@@ -199,6 +303,7 @@ public class DeviceServiceImpl implements DeviceService {
         return DeviceResponse.builder()
                 .id(device.getId())
                 .deviceId(device.getDeviceId())
+                .deviceUniqueIdentifier(device.getDeviceUniqueIdentifier())
                 .deviceName(device.getDeviceName())
                 .location(device.getLocation())
                 .status(device.getStatus())

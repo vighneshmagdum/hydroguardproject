@@ -13,6 +13,10 @@ public interface IrrigationSessionService {
             Double waterUsedMillilitres
     );
 
+    void startSessionFromDevice(String deviceUniqueIdentifier);
+
+    void completeSessionFromDevice(String deviceUniqueIdentifier);
+
     IrrigationSessionResponse getSessionById(Long sessionId);
 
     List<IrrigationSessionResponse> getFarmSessions(Long farmId);

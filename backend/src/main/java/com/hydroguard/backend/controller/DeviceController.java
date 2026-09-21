@@ -9,6 +9,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.hydroguard.backend.dto.request.DeviceUniqueIdentifierRequest;
+import com.hydroguard.backend.service.DeviceStatusCheckService;
 
 import java.util.List;
 
@@ -18,6 +20,7 @@ import java.util.List;
 public class DeviceController {
 
     private final DeviceService deviceService;
+    private final DeviceStatusCheckService deviceStatusCheckService;
 
     @PostMapping
     public ResponseEntity<ApiResponse<DeviceResponse>> createDevice(
@@ -79,6 +82,51 @@ public class DeviceController {
         );
     }
 
+    @PutMapping("/{id}/unique-identifier")
+    public ResponseEntity<ApiResponse<DeviceResponse>> assignDeviceUniqueIdentifier(
+            @PathVariable Long id,
+            @Valid @RequestBody DeviceUniqueIdentifierRequest request) {
+
+        DeviceResponse response =
+                deviceService.assignDeviceUniqueIdentifier(id, request);
+
+        return ResponseEntity.ok(
+                ApiResponse.<DeviceResponse>builder()
+                        .success(true)
+                        .message("Device unique identifier assigned successfully")
+                        .data(response)
+                        .build()
+        );
+    }
+    @PostMapping("/{id}/pump/on")
+    public ResponseEntity<ApiResponse<Void>> turnPumpOn(
+            @PathVariable Long id) {
+
+        deviceService.turnPumpOn(id);
+
+        return ResponseEntity.ok(
+                ApiResponse.<Void>builder()
+                        .success(true)
+                        .message("Pump ON command sent successfully")
+                        .data(null)
+                        .build()
+        );
+    }
+
+    @PostMapping("/{id}/pump/off")
+    public ResponseEntity<ApiResponse<Void>> turnPumpOff(
+            @PathVariable Long id) {
+
+        deviceService.turnPumpOff(id);
+
+        return ResponseEntity.ok(
+                ApiResponse.<Void>builder()
+                        .success(true)
+                        .message("Pump OFF command sent successfully")
+                        .data(null)
+                        .build()
+        );
+    }
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteDevice(
             @PathVariable Long id) {
@@ -90,6 +138,20 @@ public class DeviceController {
                         .success(true)
                         .message("Device deleted successfully")
                         .data(null)
+                        .build()
+        );
+    }
+    @GetMapping("/{id}/status/check")
+    public ResponseEntity<ApiResponse<Boolean>> checkDeviceOnline(
+            @PathVariable Long id) {
+
+        boolean response = deviceStatusCheckService.checkDeviceOnline(id);
+
+        return ResponseEntity.ok(
+                ApiResponse.<Boolean>builder()
+                        .success(true)
+                        .message("Device status check request sent successfully")
+                        .data(response)
                         .build()
         );
     }

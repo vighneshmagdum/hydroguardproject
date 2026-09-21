@@ -10,7 +10,11 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
 
     Optional<Device> findByDeviceId(String deviceId);
 
+    Optional<Device> findByDeviceUniqueIdentifier(String deviceUniqueIdentifier);
+
     List<Device> findByCustomerId(Long customerId);
 
     boolean existsByDeviceId(String deviceId);
+
+    boolean existsByDeviceUniqueIdentifier(String deviceUniqueIdentifier);
 }

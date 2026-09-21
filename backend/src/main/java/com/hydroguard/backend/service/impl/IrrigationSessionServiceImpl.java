@@ -87,6 +87,53 @@ public class IrrigationSessionServiceImpl
     }
 
     @Override
+    public void startSessionFromDevice(
+            String deviceUniqueIdentifier
+    ) {
+
+        Device device =
+                deviceRepository.findByDeviceUniqueIdentifier(
+                                deviceUniqueIdentifier
+                        )
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Device not found with unique identifier: "
+                                                + deviceUniqueIdentifier
+                                )
+                        );
+
+        if (device.getFarm() == null) {
+            throw new IllegalStateException(
+                    "Device is not assigned to a farm"
+            );
+        }
+
+        /*
+         * Prevent duplicate sessions if the device
+         * publishes the start event more than once.
+         */
+        if (irrigationSessionRepository
+                .findTopByDeviceIdAndCompletedFalseOrderByStartedAtDesc(
+                        device.getId()
+                )
+                .isPresent()) {
+
+            return;
+        }
+
+        IrrigationSession session =
+                IrrigationSession.builder()
+                        .farm(device.getFarm())
+                        .device(device)
+                        .startedAt(LocalDateTime.now())
+                        .completed(false)
+                        .waterUsedMillilitres(0.0)
+                        .build();
+
+        irrigationSessionRepository.save(session);
+    }
+
+    @Override
     public IrrigationSessionResponse completeSession(
             Long sessionId,
             Double waterUsedMillilitres
@@ -143,6 +190,58 @@ public class IrrigationSessionServiceImpl
                 irrigationSessionRepository.save(session);
 
         return mapToResponse(updatedSession);
+    }
+
+    @Override
+    public void completeSessionFromDevice(
+            String deviceUniqueIdentifier
+    ) {
+
+        Device device =
+                deviceRepository.findByDeviceUniqueIdentifier(
+                                deviceUniqueIdentifier
+                        )
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Device not found with unique identifier: "
+                                                + deviceUniqueIdentifier
+                                )
+                        );
+
+        IrrigationSession session =
+                irrigationSessionRepository
+                        .findTopByDeviceIdAndCompletedFalseOrderByStartedAtDesc(
+                                device.getId()
+                        )
+                        .orElse(null);
+
+        /*
+         * No active session means there is nothing to complete.
+         */
+        if (session == null) {
+            return;
+        }
+
+        LocalDateTime endedAt = LocalDateTime.now();
+
+        session.setEndedAt(endedAt);
+
+        session.setDurationSeconds(
+                Duration.between(
+                        session.getStartedAt(),
+                        endedAt
+                ).getSeconds()
+        );
+
+        /*
+         * The current device event does not provide
+         * actual water volume.
+         */
+        session.setWaterUsedMillilitres(0.0);
+
+        session.setCompleted(true);
+
+        irrigationSessionRepository.save(session);
     }
 
     @Override

@@ -19,6 +19,11 @@ public class IrrigationSession extends BaseEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ai_plan_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private AiIrrigationPlan aiIrrigationPlan;
 
     /*
      * Every irrigation session belongs to a farm.

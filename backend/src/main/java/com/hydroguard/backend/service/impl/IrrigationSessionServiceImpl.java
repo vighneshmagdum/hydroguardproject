@@ -5,6 +5,9 @@ import com.hydroguard.backend.entity.Device;
 import com.hydroguard.backend.entity.Farm;
 import com.hydroguard.backend.entity.IrrigationSession;
 import com.hydroguard.backend.exception.ResourceNotFoundException;
+import com.hydroguard.backend.entity.AiIrrigationPlan;
+import com.hydroguard.backend.enums.AiPlanStatus;
+import com.hydroguard.backend.repository.AiIrrigationPlanRepository;
 import com.hydroguard.backend.repository.DeviceRepository;
 import com.hydroguard.backend.repository.FarmRepository;
 import com.hydroguard.backend.repository.IrrigationSessionRepository;
@@ -29,6 +32,7 @@ public class IrrigationSessionServiceImpl
     private final IrrigationSessionRepository irrigationSessionRepository;
     private final FarmRepository farmRepository;
     private final DeviceRepository deviceRepository;
+    private final AiIrrigationPlanRepository aiIrrigationPlanRepository;
 
     @Override
     public IrrigationSessionResponse startSession(
@@ -121,10 +125,27 @@ public class IrrigationSessionServiceImpl
             return;
         }
 
+        AiIrrigationPlan aiPlan =
+                aiIrrigationPlanRepository
+                        .findByStatusInAndExecutionStartedAtIsNotNull(
+                                List.of(
+                                        AiPlanStatus.EXECUTING,
+                                        AiPlanStatus.STOPPING
+                                )
+                        )
+                        .stream()
+                        .filter(plan ->
+                                plan.getDevice() != null &&
+                                        plan.getDevice().getId().equals(device.getId())
+                        )
+                        .findFirst()
+                        .orElse(null);
+
         IrrigationSession session =
                 IrrigationSession.builder()
                         .farm(device.getFarm())
                         .device(device)
+                        .aiIrrigationPlan(aiPlan)
                         .startedAt(LocalDateTime.now())
                         .completed(false)
                         .waterUsedMillilitres(0.0)

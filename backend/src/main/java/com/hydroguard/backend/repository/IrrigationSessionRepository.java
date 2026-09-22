@@ -20,4 +20,8 @@ public interface IrrigationSessionRepository
     Optional<IrrigationSession> findTopByDeviceIdAndCompletedFalseOrderByStartedAtDesc(
             Long deviceId
     );
+
+    Optional<IrrigationSession> findTopByAiIrrigationPlanIdOrderByStartedAtDesc(
+            Long aiPlanId
+    );
 }

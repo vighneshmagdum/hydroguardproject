@@ -1,6 +1,7 @@
 import json
 import os
 
+import requests
 from dotenv import load_dotenv
 from google import genai
 
@@ -16,11 +17,14 @@ from app.services.soil_fingerprint_service import generate_soil_fingerprint
 load_dotenv()
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+AI_PROVIDER = os.getenv("HYDROGUARD_AI_PROVIDER", "gemini").lower()
 
-if not GEMINI_API_KEY:
-    raise RuntimeError("GEMINI_API_KEY is not configured")
 
-client = genai.Client(api_key=GEMINI_API_KEY)
+gemini_client = None
+
+if GEMINI_API_KEY:
+    gemini_client = genai.Client(api_key=GEMINI_API_KEY)
 
 
 def generate_irrigation_plan(
@@ -72,9 +76,43 @@ Consider ALL relevant information, including:
 - irrigation frequency
 - recent irrigation trend
 - irrigation history confidence
+- AI learning history
+- previous AI plan execution outcomes
+- AI plan completion rate
+- average AI recommendation duration
+- average actual irrigation duration
+- historical AI confidence
+- historical outcome trend
 
-The soil behavior fingerprint represents observed farm behavior.
-Do not treat it as scientifically calibrated soil physics.
+The AI learning history represents observed outcomes from
+previous AI irrigation plans.
+
+Use AI learning history as historical evidence, not as a
+guarantee about the current irrigation requirement.
+
+In particular:
+
+- A high completion rate means previous approved executions
+  generally completed successfully.
+- A low completion rate or failed executions may indicate that
+  previous recommendations or execution conditions require
+  additional caution.
+- Compare average recommended duration with average actual
+  irrigation duration when considering historical behavior.
+- Historical AI confidence describes the confidence of previous
+  recommendations. It is not evidence that the current
+  recommendation should have the same confidence.
+- An outcome trend of NO_DATA means there is insufficient
+  historical AI execution data.
+- Do not increase irrigation duration merely because historical
+  actual duration was longer than historical recommended duration.
+- Do not treat learning statistics as physical soil measurements.
+- Current telemetry, weather, irrigation history, schedules,
+  and the soil behavior fingerprint remain important inputs.
+- Never use learning history by itself to decide that irrigation
+  is required.
+
+The soil behavior fingerprint represents observed farm behavior.Do not treat it as scientifically calibrated soil physics.
 
 Do NOT make the decision using one fixed soil-moisture threshold alone.
 
@@ -92,10 +130,16 @@ Important rules:
 8. Consider the soil behavior fingerprint when making the recommendation.
 9. If fingerprint confidence is low, do not over-rely on it.
 10. Consider irrigation history confidence when making the recommendation.
-11. Give an explainable reason.
-12. Confidence must be between 0.0 and 1.0.
-13. Recommended duration must be a non-negative integer.
-14. If irrigation is not appropriate, recommended duration should be 0.
+11. Consider AI learning history when making the recommendation.
+12. Give an explainable reason.
+13. Confidence must be between 0.0 and 1.0.
+14. Recommended duration must be a non-negative integer.
+15. If irrigation is not appropriate, recommended duration should be 0.
+16. The recommendation must never be interpreted as a direct hardware command.
+17. Do not instruct the user or backend to publish MQTT commands.
+18. Do not use the recommendation to directly control any hardware.
+19. Do not make decisions based solely on historical data.
+20. Always consider the current context and conditions.
 
 Return ONLY valid JSON.
 Do not wrap the JSON in Markdown code fences.
@@ -124,18 +168,39 @@ Soil behavior fingerprint:
 Irrigation history analysis:
 
 {json.dumps(history_analysis_data, indent=2)}
+
+AI learning history:
+
+{json.dumps(
+    farm_context.get("learning"),
+    indent=2
+)}
 """
 
-    interaction = client.interactions.create(
-        model="gemini-3.6-flash",
-        input=prompt,
-    )
+    if AI_PROVIDER == "openrouter":
+        try:
+            response_text = generate_with_openrouter(prompt)
 
-    response_text = interaction.output_text.strip()
+            print("========== OPENROUTER RAW RESPONSE ==========")
+            print(response_text)
+            print("=============================================")
 
-    print("========== GEMINI RAW RESPONSE ==========")
-    print(response_text)
-    print("==========================================")
+        except Exception as openrouter_error:
+            print("========== OPENROUTER FAILED ==========")
+            print(str(openrouter_error))
+            print("Falling back to Gemini...")
+            print("=======================================")
+
+            response_text = generate_with_gemini(prompt)
+
+    elif AI_PROVIDER == "gemini":
+        response_text = generate_with_gemini(prompt)
+
+    else:
+        raise RuntimeError(
+            f"Unsupported AI provider: {AI_PROVIDER}. "
+            f"Supported providers: gemini, openrouter"
+        )
 
     result = json.loads(response_text)
 
@@ -151,3 +216,61 @@ Irrigation history analysis:
         recommendation=recommendation,
         considerations=result.get("considerations", []),
     )
+
+
+def generate_with_gemini(prompt: str) -> str:
+
+    if not gemini_client:
+        raise RuntimeError("GEMINI_API_KEY is not configured")
+
+    interaction = gemini_client.interactions.create(
+        model="gemini-3.6-flash",
+        input=prompt,
+    )
+
+    response_text = interaction.output_text.strip()
+
+    print("========== GEMINI RAW RESPONSE ==========")
+    print(response_text)
+    print("==========================================")
+
+    return response_text
+
+
+def generate_with_openrouter(prompt: str) -> str:
+
+    if not OPENROUTER_API_KEY:
+        raise RuntimeError("OPENROUTER_API_KEY is not configured")
+
+    response = requests.post(
+        "https://openrouter.ai/api/v1/chat/completions",
+        headers={
+            "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": "openrouter/free",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt,
+                }
+            ],
+        },
+        timeout=120,
+    )
+
+    if response.status_code != 200:
+        raise RuntimeError(
+            f"OpenRouter request failed with HTTP "
+            f"{response.status_code}: {response.text}"
+        )
+
+    data = response.json()
+
+    try:
+        return data["choices"][0]["message"]["content"].strip()
+    except (KeyError, IndexError, TypeError) as exc:
+        raise RuntimeError(
+            "OpenRouter returned an unexpected response format."
+        ) from exc

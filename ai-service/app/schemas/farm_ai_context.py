@@ -46,6 +46,16 @@ class ScheduleContext(BaseModel):
     enabled: bool
     currentlyRunning: bool
 
+class LearningContext(BaseModel):
+    totalAiPlans: int = 0
+    executedPlans: int = 0
+    completedPlans: int = 0
+    failedPlans: int = 0
+    completionRate: float = 0.0
+    averageRecommendedDurationMinutes: float = 0.0
+    averageActualDurationSeconds: float = 0.0
+    averageAiConfidence: float = 0.0
+    outcomeTrend: str = "NO_DATA"
 
 class FarmAiContext(BaseModel):
     farmId: int
@@ -54,10 +64,9 @@ class FarmAiContext(BaseModel):
     cropType: Optional[str] = None
     soilType: Optional[str] = None
     area: Optional[float] = None
-
     device: Optional[DeviceContext] = None
     weather: Optional[WeatherContext] = None
     telemetry: Optional[TelemetryContext] = None
-
     recentIrrigationSessions: List[IrrigationContext] = []
     irrigationSchedules: List[ScheduleContext] = []
+    learning: Optional[LearningContext] = None

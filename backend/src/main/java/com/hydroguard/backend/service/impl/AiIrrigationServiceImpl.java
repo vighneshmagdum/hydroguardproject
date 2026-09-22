@@ -6,6 +6,7 @@ import com.hydroguard.backend.dto.ai.FarmAiContext;
 import com.hydroguard.backend.service.AiIrrigationService;
 import com.hydroguard.backend.service.FarmAiContextService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -21,11 +22,11 @@ import com.hydroguard.backend.entity.Device;
 import com.hydroguard.backend.entity.Farm;
 import com.hydroguard.backend.enums.AiPlanStatus;
 import com.hydroguard.backend.repository.AiIrrigationPlanRepository;
-
 import com.hydroguard.backend.repository.FarmRepository;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AiIrrigationServiceImpl implements AiIrrigationService {
 
     private final ObjectMapper objectMapper;
@@ -54,12 +55,12 @@ public class AiIrrigationServiceImpl implements AiIrrigationService {
             byte[] requestBytes =
                     requestBody.getBytes(StandardCharsets.UTF_8);
 
-            System.out.println("========== AI REQUEST ==========");
-            System.out.println("URL: " + urlString);
-            System.out.println("Content-Type: application/json");
-            System.out.println("Body length: " + requestBytes.length);
-            System.out.println("Body: " + requestBody);
-            System.out.println("================================");
+            log.debug(
+                    "Sending AI irrigation plan request | farmId={} | url={} | requestBytes={}",
+                    farmId,
+                    urlString,
+                    requestBytes.length
+            );
 
             URL url = new URL(urlString);
 
@@ -104,17 +105,22 @@ public class AiIrrigationServiceImpl implements AiIrrigationService {
                             StandardCharsets.UTF_8
                     );
 
-            System.out.println("========== AI RESPONSE ==========");
-            System.out.println("Status: " + statusCode);
-            System.out.println("Body: " + responseBody);
-            System.out.println("=================================");
+            log.debug(
+                    "AI irrigation plan response received | farmId={} | status={}",
+                    farmId,
+                    statusCode
+            );
 
             if (statusCode < 200 || statusCode >= 300) {
+                log.error(
+                        "AI service returned an unsuccessful HTTP status | farmId={} | status={}",
+                        farmId,
+                        statusCode
+                );
+
                 throw new RuntimeException(
                         "AI service returned HTTP " +
-                                statusCode +
-                                ": " +
-                                responseBody
+                                statusCode
                 );
             }
 
@@ -166,11 +172,11 @@ public class AiIrrigationServiceImpl implements AiIrrigationService {
 
         } catch (Exception e) {
 
-            System.err.println(
-                    "AI SERVICE ERROR: " + e.getMessage()
+            log.error(
+                    "Failed to communicate with AI irrigation service | farmId={}",
+                    farmId,
+                    e
             );
-
-            e.printStackTrace();
 
             throw new RuntimeException(
                     "Failed to communicate with AI irrigation service",

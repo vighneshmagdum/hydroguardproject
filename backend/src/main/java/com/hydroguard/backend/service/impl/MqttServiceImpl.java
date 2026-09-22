@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.eclipse.paho.client.mqttv3.IMqttClient;
 import org.eclipse.paho.client.mqttv3.MqttClient;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -20,6 +21,8 @@ public class MqttServiceImpl implements MqttService {
     @Value("${mqtt.client.id}")
     private String clientId;
 
+    private final MqttConnectOptions mqttConnectOptions;
+
     private IMqttClient mqttClient;
 
     @Override
@@ -31,7 +34,7 @@ public class MqttServiceImpl implements MqttService {
 
             mqttClient = new MqttClient(brokerUrl, clientId);
 
-            mqttClient.connect();
+            mqttClient.connect(mqttConnectOptions);
 
             System.out.println(
                     "HydroGuard MQTT connected to EMQX: " + brokerUrl

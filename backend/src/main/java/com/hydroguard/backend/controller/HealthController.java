@@ -1,7 +1,6 @@
 package com.hydroguard.backend.controller;
 
 import com.hydroguard.backend.dto.response.ApiResponse;
-import com.hydroguard.backend.exception.ResourceNotFoundException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -12,10 +11,6 @@ import java.util.Map;
 @RestController
 public class HealthController {
 
-    @GetMapping("/api/test-error")
-    public void testError() {
-        throw new ResourceNotFoundException("This is a test exception.");
-    }
     @GetMapping("/api/health")
     public ApiResponse<Map<String, Object>> health() {
 

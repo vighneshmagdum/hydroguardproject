@@ -16,6 +16,12 @@ public class MqttConfig {
     @Value("${mqtt.client.id}")
     private String clientId;
 
+    @Value("${mqtt.username:}")
+    private String username;
+
+    @Value("${mqtt.password:}")
+    private String password;
+
     @Bean
     public MqttConnectOptions mqttConnectOptions() {
 
@@ -26,6 +32,14 @@ public class MqttConfig {
         options.setAutomaticReconnect(true);
         options.setConnectionTimeout(10);
         options.setKeepAliveInterval(60);
+
+        if (username != null && !username.isBlank()) {
+            options.setUserName(username);
+        }
+
+        if (password != null && !password.isBlank()) {
+            options.setPassword(password.toCharArray());
+        }
 
         return options;
     }

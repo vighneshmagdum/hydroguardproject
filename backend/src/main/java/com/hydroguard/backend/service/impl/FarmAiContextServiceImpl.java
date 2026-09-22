@@ -1,5 +1,6 @@
 package com.hydroguard.backend.service.impl;
 
+import com.hydroguard.backend.dto.ai.AiLearningAnalysisResponse;
 import com.hydroguard.backend.dto.ai.FarmAiContext;
 import com.hydroguard.backend.entity.Device;
 import com.hydroguard.backend.entity.Farm;
@@ -11,6 +12,7 @@ import com.hydroguard.backend.repository.FarmRepository;
 import com.hydroguard.backend.repository.IrrigationSessionRepository;
 import com.hydroguard.backend.repository.SensorDataRepository;
 import com.hydroguard.backend.repository.WeatherDataRepository;
+import com.hydroguard.backend.service.AiLearningService;
 import com.hydroguard.backend.service.FarmAiContextService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,6 +32,7 @@ public class FarmAiContextServiceImpl implements FarmAiContextService {
     private final WeatherDataRepository weatherDataRepository;
     private final IrrigationSessionRepository irrigationSessionRepository;
     private final IrrigationScheduleRepository irrigationScheduleRepository;
+    private final AiLearningService aiLearningService;
 
     @Override
     public FarmAiContext buildContext(Long farmId) {
@@ -68,6 +71,8 @@ public class FarmAiContextServiceImpl implements FarmAiContextService {
         List<IrrigationSchedule> irrigationSchedules =
                 irrigationScheduleRepository
                         .findByFarmIdAndEnabledTrue(farmId);
+        AiLearningAnalysisResponse learningAnalysis =
+                aiLearningService.analyzeFarmLearning(farmId);
 
         return FarmAiContext.builder()
                 .farmId(farm.getId())
@@ -88,6 +93,39 @@ public class FarmAiContextServiceImpl implements FarmAiContextService {
                         irrigationSchedules.stream()
                                 .map(this::buildScheduleContext)
                                 .toList()
+                )
+                .learning(
+                        FarmAiContext.LearningContext.builder()
+                                .totalAiPlans(
+                                        learningAnalysis.getTotalAiPlans()
+                                )
+                                .executedPlans(
+                                        learningAnalysis.getExecutedPlans()
+                                )
+                                .completedPlans(
+                                        learningAnalysis.getCompletedPlans()
+                                )
+                                .failedPlans(
+                                        learningAnalysis.getFailedPlans()
+                                )
+                                .completionRate(
+                                        learningAnalysis.getCompletionRate()
+                                )
+                                .averageRecommendedDurationMinutes(
+                                        learningAnalysis
+                                                .getAverageRecommendedDurationMinutes()
+                                )
+                                .averageActualDurationSeconds(
+                                        learningAnalysis
+                                                .getAverageActualDurationSeconds()
+                                )
+                                .averageAiConfidence(
+                                        learningAnalysis.getAverageAiConfidence()
+                                )
+                                .outcomeTrend(
+                                        learningAnalysis.getOutcomeTrend()
+                                )
+                                .build()
                 )
                 .build();
     }

@@ -29,6 +29,7 @@ public class FarmAiContext {
     private TelemetryContext telemetry;
     private List<IrrigationContext> recentIrrigationSessions;
     private List<ScheduleContext> irrigationSchedules;
+    private LearningContext learning;
 
     @Data
     @Builder
@@ -90,6 +91,30 @@ public class FarmAiContext {
         private String daysOfWeek;
         private Boolean enabled;
         private Boolean currentlyRunning;
+    }
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class LearningContext {
+
+        private Integer totalAiPlans;
+
+        private Integer executedPlans;
+
+        private Integer completedPlans;
+
+        private Integer failedPlans;
+
+        private Double completionRate;
+
+        private Double averageRecommendedDurationMinutes;
+
+        private Double averageActualDurationSeconds;
+
+        private Double averageAiConfidence;
+
+        private String outcomeTrend;
     }
 
 }

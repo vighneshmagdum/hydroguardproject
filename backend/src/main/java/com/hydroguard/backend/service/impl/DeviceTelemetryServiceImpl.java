@@ -15,7 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.hydroguard.backend.entity.Pump;
 import com.hydroguard.backend.enums.PumpStatus;
 import com.hydroguard.backend.repository.PumpRepository;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hydroguard.backend.websocket.DirectWebSocketSessionRegistry;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.TextMessage;
 import com.hydroguard.backend.dto.websocket.SensorDataWebSocketResponse;
 
 import java.time.LocalDateTime;
@@ -31,7 +34,7 @@ public class DeviceTelemetryServiceImpl
     private final DeviceRepository deviceRepository;
     private final SensorDataRepository sensorDataRepository;
     private final PumpRepository pumpRepository;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final DirectWebSocketSessionRegistry sessionRegistry;
 
     @Override
     public void processTelemetry(
@@ -137,12 +140,34 @@ public class DeviceTelemetryServiceImpl
                             )
                             .build();
 
-           
 
-            messagingTemplate.convertAndSend(
-                    "/topic/devices/" + device.getId() + "/telemetry",
-                    webSocketResponse
-            );
+
+            WebSocketSession session =
+                    sessionRegistry.getSession(device.getId());
+
+            if (session != null && session.isOpen()) {
+
+                String responseJson =
+                        objectMapper.writeValueAsString(
+                                webSocketResponse
+                        );
+
+                session.sendMessage(
+                        new TextMessage(responseJson)
+                );
+
+                log.info(
+                        "Telemetry sent to mobile via WebSocket | deviceId={} | sessionId={}",
+                        device.getId(),
+                        session.getId()
+                );
+            } else {
+
+                log.info(
+                        "No active mobile WebSocket session | deviceId={}",
+                        device.getId()
+                );
+            }
             log.info(
                     "Device telemetry processed | deviceId={} | topic={}",
                     deviceId,

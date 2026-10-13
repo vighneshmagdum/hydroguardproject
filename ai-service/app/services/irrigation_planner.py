@@ -1,4 +1,3 @@
-
 import json
 import os
 
@@ -21,7 +20,6 @@ load_dotenv()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 AI_PROVIDER = os.getenv("HYDROGUARD_AI_PROVIDER", "gemini").lower()
-
 
 gemini_client = None
 
@@ -61,6 +59,7 @@ def parse_irrigation_plan(response_text: str) -> dict:
         "reason",
         "confidence",
     }
+
     if not required_fields.issubset(result):
         raise ValueError("The AI provider returned an incomplete plan.")
 
@@ -78,7 +77,9 @@ def parse_irrigation_plan(response_text: str) -> dict:
         or isinstance(duration, bool)
         or duration < 0
     ):
-        raise ValueError("The recommended duration must be a non-negative integer.")
+        raise ValueError(
+            "The recommended duration must be a non-negative integer."
+        )
 
     if not should_irrigate and duration != 0:
         raise ValueError(
@@ -177,21 +178,29 @@ In particular:
 
 - A high completion rate means previous approved executions
   generally completed successfully.
+
 - A low completion rate or failed executions may indicate that
   previous recommendations or execution conditions require
   additional caution.
+
 - Compare average recommended duration with average actual
   irrigation duration when considering historical behavior.
+
 - Historical AI confidence describes the confidence of previous
   recommendations. It is not evidence that the current
   recommendation should have the same confidence.
+
 - An outcome trend of NO_DATA means there is insufficient
   historical AI execution data.
+
 - Do not increase irrigation duration merely because historical
   actual duration was longer than historical recommended duration.
+
 - Do not treat learning statistics as physical soil measurements.
+
 - Current telemetry, weather, irrigation history, schedules,
   and the soil behavior fingerprint remain important inputs.
+
 - Never use learning history by itself to decide that irrigation
   is required.
 
@@ -263,6 +272,7 @@ AI learning history:
     if AI_PROVIDER == "openrouter":
         try:
             response_text = generate_with_openrouter(prompt)
+
             print("========== OPENROUTER RAW RESPONSE ==========")
             print(response_text)
             print("=============================================")
@@ -271,8 +281,9 @@ AI learning history:
             # trigger the provider fallback below.
             parse_irrigation_plan(response_text)
 
-        except (Exception) as exc:
+        except Exception as exc:
             openrouter_error = exc
+
             print("========== OPENROUTER PLAN FAILED ==========")
             print(str(exc))
             print("Attempting Gemini fallback...")
@@ -292,16 +303,18 @@ AI learning history:
     else:
         raise RuntimeError(
             f"Unsupported AI provider: {AI_PROVIDER}. "
-            f"Supported providers: gemini, openrouter"
+            "Supported providers: gemini, openrouter"
         )
 
     try:
         result = parse_irrigation_plan(response_text)
+
     except ValueError as exc:
         if openrouter_error is not None:
             raise RuntimeError(
                 "Neither OpenRouter nor Gemini returned a valid irrigation plan."
             ) from exc
+
         raise RuntimeError(
             "The AI provider could not produce a valid irrigation plan."
         ) from exc
@@ -313,6 +326,7 @@ AI learning history:
             reason=result["reason"],
             confidence=result["confidence"],
         )
+
     except ValidationError as exc:
         raise RuntimeError(
             "The AI provider returned a plan that failed schema validation."
@@ -326,6 +340,7 @@ AI learning history:
 
 
 def generate_with_gemini(prompt: str) -> str:
+    """Generate an irrigation plan using Gemini."""
 
     if not gemini_client:
         raise RuntimeError("GEMINI_API_KEY is not configured")
@@ -345,6 +360,7 @@ def generate_with_gemini(prompt: str) -> str:
 
 
 def generate_with_openrouter(prompt: str) -> str:
+    """Request a JSON irrigation plan from OpenRouter."""
 
     if not OPENROUTER_API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY is not configured")
@@ -363,27 +379,30 @@ def generate_with_openrouter(prompt: str) -> str:
                     "content": prompt,
                 }
             ],
+            # Some models behind the free router may not support JSON mode.
+            # If unsupported, the request fails safely and the existing
+            # provider fallback/validation logic handles the failure.
+            "response_format": {"type": "json_object"},
+            "temperature": 0.2,
         },
         timeout=120,
     )
 
     if response.status_code != 200:
         raise RuntimeError(
-            f"OpenRouter request failed with HTTP "
-            f"{response.status_code}: {response.text}"
+            f"OpenRouter request failed with HTTP {response.status_code}."
         )
 
-    data = response.json()
-
     try:
+        data = response.json()
         content = data["choices"][0]["message"]["content"]
 
-        if not isinstance(content, str):
-            raise TypeError("Response content was not text.")
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("OpenRouter returned empty response content.")
 
         return content.strip()
 
-    except (KeyError, IndexError, TypeError) as exc:
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise RuntimeError(
-            "OpenRouter returned an unexpected response format."
+            "OpenRouter returned an invalid response format."
         ) from exc

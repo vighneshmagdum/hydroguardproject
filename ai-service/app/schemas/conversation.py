@@ -8,6 +8,7 @@ class ConversationRequest(BaseModel):
     message: str
 
     currentPlan: Optional[dict] = None
+    farmContext: Optional[dict] = None
 
 
 class ConversationResponse(BaseModel):

@@ -1,5 +1,6 @@
 import json
 import os
+import requests
 
 from dotenv import load_dotenv
 from google import genai
@@ -13,12 +14,11 @@ from app.schemas.conversation import (
 load_dotenv()
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+AI_PROVIDER = os.getenv("HYDROGUARD_AI_PROVIDER", "gemini").lower()
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openai/gpt-4o-mini")
 
-if not GEMINI_API_KEY:
-    raise RuntimeError("GEMINI_API_KEY is not configured")
-
-
-client = genai.Client(api_key=GEMINI_API_KEY)
+client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 
 def process_conversation(
@@ -26,6 +26,7 @@ def process_conversation(
 ) -> ConversationResponse:
 
     current_plan = request.currentPlan or {}
+    farm_context = request.farmContext or {}
 
     prompt = f"""
 You are the HydroGuard Conversational AI Assistant.
@@ -62,6 +63,12 @@ ADVANCE_IRRIGATION
 SAVE_PLAN
 GENERAL_QUESTION
 UNKNOWN
+
+Selected farm context:
+
+{json.dumps(farm_context, indent=2)}
+
+Use the provided farm details when answering. Treat missing fields as unknown, never invent farm information, and do not ask the farmer to repeat details already provided.
 
 Current irrigation plan:
 
@@ -116,14 +123,44 @@ The JSON MUST have exactly this structure:
 }}
 """
 
-    interaction = client.interactions.create(
-        model="gemini-3.6-flash",
-        input=prompt,
-    )
+    if AI_PROVIDER == "openrouter":
+        if not OPENROUTER_API_KEY:
+            raise RuntimeError("OPENROUTER_API_KEY is not configured")
 
-    response_text = interaction.output_text.strip()
+        response = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": OPENROUTER_MODEL,
+                "messages": [{"role": "user", "content": prompt}],
+            },
+            timeout=120,
+        )
 
-    result = json.loads(response_text)
+        if not response.ok:
+            raise RuntimeError(f"OpenRouter request failed with status {response.status_code}: {response.text}")
+
+        response_body = response.json()
+        print("OPENROUTER_RESPONSE:", response_body, flush=True)
+        response_text = response_body["choices"][0]["message"]["content"].strip()
+    else:
+        if client is None:
+            raise RuntimeError("GEMINI_API_KEY is not configured")
+
+        interaction = client.interactions.create(
+            model="gemini-3.6-flash",
+            input=prompt,
+        )
+
+        response_text = interaction.output_text.strip()
+
+    try:
+        result = json.loads(response_text)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise RuntimeError("AI provider returned an empty or invalid JSON response") from exc
 
     return ConversationResponse(
         farmId=request.farmId,

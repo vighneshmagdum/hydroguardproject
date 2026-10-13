@@ -61,7 +61,7 @@ public class MqttConfig {
          * tcp://localhost:1883
          *
          * Production:
-         * ssl://13.206.18.251:8883
+         * ssl://13.203.13.250:8883
          */
         if (brokerUrl != null && brokerUrl.startsWith("ssl://")) {
 

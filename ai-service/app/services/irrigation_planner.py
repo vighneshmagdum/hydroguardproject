@@ -1,9 +1,11 @@
+
 import json
 import os
 
 import requests
 from dotenv import load_dotenv
 from google import genai
+from pydantic import ValidationError
 
 from app.schemas.farm_ai_context import FarmAiContext
 from app.schemas.irrigation_plan import (
@@ -25,6 +27,87 @@ gemini_client = None
 
 if GEMINI_API_KEY:
     gemini_client = genai.Client(api_key=GEMINI_API_KEY)
+
+
+def parse_irrigation_plan(response_text: str) -> dict:
+    """Parse and validate an AI-generated irrigation plan."""
+
+    if not isinstance(response_text, str) or not response_text.strip():
+        raise ValueError("The AI provider returned an empty response.")
+
+    text = response_text.strip()
+
+    # Some providers may wrap JSON in Markdown despite the prompt.
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if len(lines) >= 3 and lines[-1].strip() == "```":
+            text = "\n".join(lines[1:-1]).strip()
+            if text.lower().startswith("json"):
+                text = text[4:].strip()
+
+    try:
+        result = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            "The AI provider did not return valid JSON."
+        ) from exc
+
+    if not isinstance(result, dict):
+        raise ValueError("The AI provider returned an invalid plan format.")
+
+    required_fields = {
+        "shouldIrrigate",
+        "recommendedDurationMinutes",
+        "reason",
+        "confidence",
+    }
+    if not required_fields.issubset(result):
+        raise ValueError("The AI provider returned an incomplete plan.")
+
+    should_irrigate = result["shouldIrrigate"]
+    duration = result["recommendedDurationMinutes"]
+    reason = result["reason"]
+    confidence = result["confidence"]
+    considerations = result.get("considerations", [])
+
+    if not isinstance(should_irrigate, bool):
+        raise ValueError("The irrigation decision must be a boolean.")
+
+    if (
+        not isinstance(duration, int)
+        or isinstance(duration, bool)
+        or duration < 0
+    ):
+        raise ValueError("The recommended duration must be a non-negative integer.")
+
+    if not should_irrigate and duration != 0:
+        raise ValueError(
+            "Duration must be zero when irrigation is not recommended."
+        )
+
+    if (
+        not isinstance(confidence, (int, float))
+        or isinstance(confidence, bool)
+        or not 0.0 <= confidence <= 1.0
+    ):
+        raise ValueError("Confidence must be between 0.0 and 1.0.")
+
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError("The AI provider returned no explanation.")
+
+    if (
+        not isinstance(considerations, list)
+        or not all(isinstance(item, str) for item in considerations)
+    ):
+        raise ValueError("Considerations must be a list of strings.")
+
+    return {
+        "shouldIrrigate": should_irrigate,
+        "recommendedDurationMinutes": duration,
+        "reason": reason.strip(),
+        "confidence": float(confidence),
+        "considerations": considerations,
+    }
 
 
 def generate_irrigation_plan(
@@ -112,10 +195,10 @@ In particular:
 - Never use learning history by itself to decide that irrigation
   is required.
 
-The soil behavior fingerprint represents observed farm behavior.Do not treat it as scientifically calibrated soil physics.
+The soil behavior fingerprint represents observed farm behavior.
+Do not treat it as scientifically calibrated soil physics.
 
 Do NOT make the decision using one fixed soil-moisture threshold alone.
-
 Reason about the overall condition.
 
 Important rules:
@@ -171,27 +254,37 @@ Irrigation history analysis:
 
 AI learning history:
 
-{json.dumps(
-    farm_context.get("learning"),
-    indent=2
-)}
+{json.dumps(farm_context.get("learning"), indent=2)}
 """
+
+    response_text = None
+    openrouter_error = None
 
     if AI_PROVIDER == "openrouter":
         try:
             response_text = generate_with_openrouter(prompt)
-
             print("========== OPENROUTER RAW RESPONSE ==========")
             print(response_text)
             print("=============================================")
 
-        except Exception as openrouter_error:
-            print("========== OPENROUTER FAILED ==========")
-            print(str(openrouter_error))
-            print("Falling back to Gemini...")
-            print("=======================================")
+            # Validate immediately so refusals and malformed responses
+            # trigger the provider fallback below.
+            parse_irrigation_plan(response_text)
 
-            response_text = generate_with_gemini(prompt)
+        except (Exception) as exc:
+            openrouter_error = exc
+            print("========== OPENROUTER PLAN FAILED ==========")
+            print(str(exc))
+            print("Attempting Gemini fallback...")
+            print("============================================")
+
+            try:
+                response_text = generate_with_gemini(prompt)
+            except Exception as gemini_error:
+                raise RuntimeError(
+                    "Irrigation planning failed: OpenRouter did not return "
+                    "a valid plan and Gemini fallback also failed."
+                ) from gemini_error
 
     elif AI_PROVIDER == "gemini":
         response_text = generate_with_gemini(prompt)
@@ -202,19 +295,33 @@ AI learning history:
             f"Supported providers: gemini, openrouter"
         )
 
-    result = json.loads(response_text)
+    try:
+        result = parse_irrigation_plan(response_text)
+    except ValueError as exc:
+        if openrouter_error is not None:
+            raise RuntimeError(
+                "Neither OpenRouter nor Gemini returned a valid irrigation plan."
+            ) from exc
+        raise RuntimeError(
+            "The AI provider could not produce a valid irrigation plan."
+        ) from exc
 
-    recommendation = IrrigationRecommendation(
-        shouldIrrigate=result["shouldIrrigate"],
-        recommendedDurationMinutes=result["recommendedDurationMinutes"],
-        reason=result["reason"],
-        confidence=result["confidence"],
-    )
+    try:
+        recommendation = IrrigationRecommendation(
+            shouldIrrigate=result["shouldIrrigate"],
+            recommendedDurationMinutes=result["recommendedDurationMinutes"],
+            reason=result["reason"],
+            confidence=result["confidence"],
+        )
+    except ValidationError as exc:
+        raise RuntimeError(
+            "The AI provider returned a plan that failed schema validation."
+        ) from exc
 
     return IrrigationPlanResponse(
         farmId=context.farmId,
         recommendation=recommendation,
-        considerations=result.get("considerations", []),
+        considerations=result["considerations"],
     )
 
 
@@ -269,7 +376,13 @@ def generate_with_openrouter(prompt: str) -> str:
     data = response.json()
 
     try:
-        return data["choices"][0]["message"]["content"].strip()
+        content = data["choices"][0]["message"]["content"]
+
+        if not isinstance(content, str):
+            raise TypeError("Response content was not text.")
+
+        return content.strip()
+
     except (KeyError, IndexError, TypeError) as exc:
         raise RuntimeError(
             "OpenRouter returned an unexpected response format."

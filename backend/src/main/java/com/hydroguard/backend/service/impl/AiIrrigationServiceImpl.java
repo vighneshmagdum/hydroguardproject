@@ -168,6 +168,7 @@ public class AiIrrigationServiceImpl implements AiIrrigationService {
 
             aiIrrigationPlanRepository.save(plan);
 
+            response.setPlanId(plan.getId());
             return response;
 
         } catch (Exception e) {

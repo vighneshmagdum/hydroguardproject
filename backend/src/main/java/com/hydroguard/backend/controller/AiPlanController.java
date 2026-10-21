@@ -2,13 +2,18 @@ package com.hydroguard.backend.controller;
 
 import com.hydroguard.backend.dto.ai.AiPlanDecisionRequest;
 import com.hydroguard.backend.dto.ai.AiPlanExecutionResponse;
+import com.hydroguard.backend.dto.ai.AiIrrigationPlanSummaryResponse;
 import com.hydroguard.backend.entity.AiIrrigationPlan;
+import com.hydroguard.backend.service.AiPlanAuthorizationService;
+import com.hydroguard.backend.service.AiPlanResponseMapper;
 import com.hydroguard.backend.service.AiPlanDecisionService;
 import com.hydroguard.backend.service.AiPlanExecutionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/ai/plans")
@@ -17,19 +22,33 @@ public class AiPlanController {
 
     private final AiPlanDecisionService aiPlanDecisionService;
     private final AiPlanExecutionService aiPlanExecutionService;
+    private final AiPlanAuthorizationService aiPlanAuthorizationService;
+    private final AiPlanResponseMapper aiPlanResponseMapper;
+
+    @GetMapping("/farm/{farmId}")
+    public ResponseEntity<List<AiIrrigationPlanSummaryResponse>> getPlans(
+            @PathVariable Long farmId
+    ) {
+        return ResponseEntity.ok(
+                aiPlanAuthorizationService.getOwnedPlans(farmId)
+                        .stream()
+                        .map(aiPlanResponseMapper::toResponse)
+                        .toList()
+        );
+    }
 
     @PostMapping("/{planId}/approve")
-    public ResponseEntity<AiIrrigationPlan> approvePlan(
+    public ResponseEntity<AiIrrigationPlanSummaryResponse> approvePlan(
             @PathVariable Long planId
     ) {
         AiIrrigationPlan plan =
                 aiPlanDecisionService.approvePlan(planId);
 
-        return ResponseEntity.ok(plan);
+        return ResponseEntity.ok(aiPlanResponseMapper.toResponse(plan));
     }
 
     @PostMapping("/{planId}/reject")
-    public ResponseEntity<AiIrrigationPlan> rejectPlan(
+    public ResponseEntity<AiIrrigationPlanSummaryResponse> rejectPlan(
             @PathVariable Long planId,
             @Valid @RequestBody AiPlanDecisionRequest request
     ) {
@@ -39,7 +58,7 @@ public class AiPlanController {
                         request.getReason()
                 );
 
-        return ResponseEntity.ok(plan);
+        return ResponseEntity.ok(aiPlanResponseMapper.toResponse(plan));
     }
 
     @PostMapping("/{planId}/execute")

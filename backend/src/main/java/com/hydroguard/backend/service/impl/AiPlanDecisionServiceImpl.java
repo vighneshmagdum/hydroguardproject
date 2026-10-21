@@ -4,6 +4,7 @@ import com.hydroguard.backend.entity.AiIrrigationPlan;
 import com.hydroguard.backend.enums.AiPlanStatus;
 import com.hydroguard.backend.repository.AiIrrigationPlanRepository;
 import com.hydroguard.backend.service.AiPlanDecisionService;
+import com.hydroguard.backend.service.AiPlanAuthorizationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,18 +17,14 @@ public class AiPlanDecisionServiceImpl
         implements AiPlanDecisionService {
 
     private final AiIrrigationPlanRepository aiIrrigationPlanRepository;
+    private final AiPlanAuthorizationService aiPlanAuthorizationService;
 
     @Override
     @Transactional
     public AiIrrigationPlan approvePlan(Long planId) {
 
         AiIrrigationPlan plan =
-                aiIrrigationPlanRepository.findById(planId)
-                        .orElseThrow(() ->
-                                new IllegalArgumentException(
-                                        "AI irrigation plan not found: " + planId
-                                )
-                        );
+                aiPlanAuthorizationService.getOwnedPlan(planId);
 
         validatePendingApproval(plan);
 
@@ -45,12 +42,7 @@ public class AiPlanDecisionServiceImpl
     ) {
 
         AiIrrigationPlan plan =
-                aiIrrigationPlanRepository.findById(planId)
-                        .orElseThrow(() ->
-                                new IllegalArgumentException(
-                                        "AI irrigation plan not found: " + planId
-                                )
-                        );
+                aiPlanAuthorizationService.getOwnedPlan(planId);
 
         validatePendingApproval(plan);
 

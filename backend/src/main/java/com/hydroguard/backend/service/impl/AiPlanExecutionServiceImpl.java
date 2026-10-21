@@ -6,6 +6,7 @@ import com.hydroguard.backend.entity.Device;
 import com.hydroguard.backend.enums.AiPlanStatus;
 import com.hydroguard.backend.repository.AiIrrigationPlanRepository;
 import com.hydroguard.backend.service.AiPlanExecutionService;
+import com.hydroguard.backend.service.AiPlanAuthorizationService;
 import com.hydroguard.backend.service.MqttService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,18 +21,14 @@ public class AiPlanExecutionServiceImpl
 
     private final AiIrrigationPlanRepository aiIrrigationPlanRepository;
     private final MqttService mqttService;
+    private final AiPlanAuthorizationService aiPlanAuthorizationService;
 
     @Override
     @Transactional
     public AiPlanExecutionResponse executePlan(Long planId) {
 
         AiIrrigationPlan plan =
-                aiIrrigationPlanRepository.findById(planId)
-                        .orElseThrow(() ->
-                                new IllegalArgumentException(
-                                        "AI irrigation plan not found: " + planId
-                                )
-                        );
+                aiPlanAuthorizationService.getOwnedPlan(planId);
 
         if (plan.getStatus() != AiPlanStatus.APPROVED) {
             throw new IllegalStateException(

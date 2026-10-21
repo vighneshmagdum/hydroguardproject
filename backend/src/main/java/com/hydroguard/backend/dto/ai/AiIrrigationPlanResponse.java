@@ -13,6 +13,7 @@ import java.util.List;
 @AllArgsConstructor
 public class AiIrrigationPlanResponse {
 
+    private Long planId;
     private Long farmId;
 
     private Recommendation recommendation;
